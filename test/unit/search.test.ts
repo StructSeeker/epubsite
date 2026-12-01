@@ -9,7 +9,7 @@
  * instead of the four documents we actually want gone.
  */
 import { describe, expect, it } from 'vitest'
-import { searchGlob } from '../../src/build/search/pagefind'
+import { pagefindConfig, searchGlob } from '../../src/build/search/pagefind'
 import { RESERVED_PATHS, SHELL_ASSETS } from '../../src/shared/paths'
 import type { Diagnostics } from '../../src/build/diagnostics'
 
@@ -45,5 +45,22 @@ describe('searchGlob', () => {
 
     expect(glob).not.toContain('text/ch0.xhtml,')
     expect(diagnostic.warnings.map((warning) => warning.code)).toContain('W_SEARCH_GLOB_FALLBACK')
+  })
+})
+
+describe('pagefindConfig', () => {
+  const base = { siteDir: 'site', outputPath: 'bundle', glob: '{a.html}' }
+
+  it('states force_language only when the user asked for one', () => {
+    // Absent means Pagefind's own default — detect per document — and the file
+    // must not claim otherwise.
+    const without = pagefindConfig({ ...base, forceLanguage: undefined })
+    expect(without).not.toContain('force_language')
+
+    const withLanguage = pagefindConfig({ ...base, forceLanguage: 'fr' })
+    expect(withLanguage).toContain('force_language: "fr"')
+    // The rest of the config is unchanged by the option.
+    expect(withLanguage).toContain('exclude_selectors:')
+    expect(withLanguage).toContain('glob: "{a.html}"')
   })
 })

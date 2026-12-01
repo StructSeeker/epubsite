@@ -56,6 +56,11 @@ export interface BuildOptions {
   json: boolean
   /** Explicit Pagefind binary, overriding discovery (appendix D.3). */
   pagefind: string | undefined
+  /**
+   * `--pagefind-force-language`: index every page as this language instead of
+   * detecting one per document (appendix D.3). Only meaningful with `--search`.
+   */
+  pagefindForceLanguage: string | undefined
 }
 
 export const DEFAULT_OPTIONS: BuildOptions = {
@@ -75,6 +80,7 @@ export const DEFAULT_OPTIONS: BuildOptions = {
   verbose: false,
   json: false,
   pagefind: undefined,
+  pagefindForceLanguage: undefined,
 }
 
 const HOSTING_MODES: readonly HostingMode[] = ['none', '404', 'rewrite', 'all']
@@ -144,6 +150,16 @@ export function resolveOptions(partial: Partial<BuildOptions> = {}): BuildOption
     throw new UsageError(
       `--content-style must be one of ${CONTENT_STYLES.join('|')}, got ${merged.contentStyle}`,
     )
+  }
+
+  if (merged.pagefindForceLanguage !== undefined) {
+    const language = merged.pagefindForceLanguage.trim()
+    if (language === '') {
+      throw new UsageError('--pagefind-force-language must not be empty')
+    }
+    // Pagefind decides whether the code is one it supports; an unsupported one
+    // is a search warning (§D.3), not a reason to reject the whole build.
+    merged.pagefindForceLanguage = language
   }
 
   return merged

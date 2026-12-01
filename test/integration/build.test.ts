@@ -568,6 +568,24 @@ describe('build — refusals', () => {
     expect(pages).toBeLessThanOrEqual(result.stats.chapters)
   })
 
+  it('indexes the site as one language when --pagefind-force-language is given (D.3)', async () => {
+    const { site } = await buildSite(sampleEpub(), {
+      search: true,
+      pagefindForceLanguage: 'fr',
+    })
+
+    const entry = JSON.parse(
+      await readFile(
+        join(site.out, RESERVED_PATHS.assetsDir, 'pagefind', 'pagefind-entry.json'),
+        'utf8',
+      ),
+    ) as { languages: Record<string, { page_count: number }> }
+
+    // Left alone, Pagefind detects a language per document; the option's whole
+    // effect is that the index holds exactly the one the user named.
+    expect(Object.keys(entry.languages)).toEqual(['fr'])
+  })
+
   it('reports a search command that succeeds without writing an index (D.3)', async () => {
     // Exit code zero is not evidence that an index exists, and this is the defect
     // that shipped: an `npx` invoked without its arguments exits 0 having done

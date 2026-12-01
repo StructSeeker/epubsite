@@ -27,6 +27,13 @@ describe('resolveOptions', () => {
     expect(() => resolveOptions({ out: '  ' })).toThrow(/--out/)
   })
 
+  it('trims --pagefind-force-language and rejects an empty one', () => {
+    expect(resolveOptions({ pagefindForceLanguage: ' fr ' }).pagefindForceLanguage).toBe('fr')
+    expect(() => resolveOptions({ pagefindForceLanguage: '   ' })).toThrow(
+      /--pagefind-force-language/,
+    )
+  })
+
   it('rejects unknown enum values', () => {
     expect(() => resolveOptions({ hosting: 'magic' as never })).toThrow(/--hosting/)
     expect(() => resolveOptions({ jsonLd: 'fat' as never })).toThrow(/--json-ld/)

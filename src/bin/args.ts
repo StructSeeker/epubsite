@@ -65,6 +65,9 @@ Options
                        reader drops the book's own stylesheets and styles
                        its content with the reader's own, themed by --theme
       --pagefind <p>   Explicit Pagefind binary, overriding discovery
+      --pagefind-force-language <code>
+                       Index every page as this ISO 639-1 language instead of
+                       detecting one per document
       --clean          Delete the output directory first
       --force          Write into a non-empty output directory
       --dry-run        Validate and report, but write nothing
@@ -101,6 +104,7 @@ const CLI_OPTIONS = {
   theme: { type: 'string' },
   'content-style': { type: 'string' },
   pagefind: { type: 'string' },
+  'pagefind-force-language': { type: 'string' },
   clean: { type: 'boolean' },
   force: { type: 'boolean' },
   'dry-run': { type: 'boolean' },
@@ -176,6 +180,9 @@ export function parseCliArgs(argv: readonly string[]): CliInvocation {
     throw new UsageError(`${name} must be true or false, got: ${raw}`)
   }
   if (values.pagefind !== undefined) options.pagefind = values.pagefind
+  if (values['pagefind-force-language'] !== undefined) {
+    options.pagefindForceLanguage = values['pagefind-force-language']
+  }
   if (values.clean === true) options.clean = true
   if (values.force === true) options.force = true
   if (values['dry-run'] === true) options.dryRun = true

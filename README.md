@@ -135,6 +135,11 @@ index was generated.
 
 Pass `--pagefind ./path/to/pagefind` to point at a specific binary.
 
+Pagefind detects a language per document. For a book it keeps mislabelling —
+a bilingual anthology, or chapters whose `lang` attributes are missing — pass
+`--pagefind-force-language en` (an ISO 639-1 code) to index the whole site as
+that one language, whichever language each page claims to be.
+
 Pagefind is deliberately **not** a dependency of this package, and the search
 index is built over the spine only — the reader's own pages are never indexed as
 part of the book.
@@ -164,6 +169,7 @@ epubsite moby-dick.epub --dry-run --json | jq '.stats'
 | `--no-json-ld` | | Shorthand for `--json-ld none`. |
 | `--search` | off | Build a Pagefind full-text index. |
 | `--pagefind <path>` | auto | Explicit Pagefind binary. |
+| `--pagefind-force-language <code>` | auto | Index every page as this ISO 639-1 language instead of detecting one per document. |
 | `--no-spa` | | Multi-page site only — do not inject htmx. Every chapter link becomes a normal page load. |
 | `--pwa <bool>` | `true` | `true` emits an installable offline PWA with a manifest and service worker; `false` omits all PWA output. |
 | `--theme <t>` | `auto` | `auto` \| `light` \| `dark`. |

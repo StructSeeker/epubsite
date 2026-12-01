@@ -47,6 +47,15 @@ export interface SearchOptions {
   siteDir: string
   /** `--pagefind`, when given. */
   explicitPath: string | undefined
+  /**
+   * `--pagefind-force-language`, when given.
+   *
+   * It travels in `pagefind.yml` rather than on the command line: pagefind is
+   * reached through a `.cmd` shim on Windows, and a value the user typed is
+   * exactly the kind of argument that shim's quoting cannot be trusted with
+   * (see {@link quoteCommandLine}).
+   */
+  forceLanguage: string | undefined
   /** Entry paths of the spine documents, in reading order. */
   chapterPaths: readonly string[]
   /** The caller's cwd, for the walk-up search. */
@@ -99,16 +108,12 @@ export async function buildSearchIndex(
   try {
     await writeFile(
       join(workspace, 'pagefind.yml'),
-      [
-        `site: ${yamlString(resolve(options.siteDir))}`,
-        `output_path: ${yamlString(outputPath)}`,
-        `glob: ${yamlString(glob)}`,
-        // The shell is excluded by the glob; this is the belt to that braces's
-        // pair, and it matters when the glob falls back to a wildcard.
-        'exclude_selectors:',
-        '  - "[data-pagefind-ignore]"',
-        '',
-      ].join('\n'),
+      pagefindConfig({
+        siteDir: options.siteDir,
+        outputPath,
+        glob,
+        forceLanguage: options.forceLanguage,
+      }),
       'utf8',
     )
 
@@ -148,6 +153,47 @@ export async function buildSearchIndex(
   }
 
   return { indexed: true, outputDir: OUTPUT_DIR }
+}
+
+export interface PagefindConfig {
+  /** The built site. */
+  siteDir: string
+  /** The bundle directory. */
+  outputPath: string
+  /** The spine-derived glob. */
+  glob: string
+  /** `--pagefind-force-language`, when given. */
+  forceLanguage: string | undefined
+}
+
+/**
+ * The contents of `pagefind.yml`.
+ *
+ * The paths are resolved because the command runs with the temporary config
+ * directory as its cwd: a relative one would point at the wrong tree, and would
+ * be deleted along with the workspace.
+ *
+ * `force_language` is absent unless the user asked for it. Its absence is
+ * Pagefind's own default — detect a language per document — and the file states
+ * what we chose, not what we would accept if it changed its mind.
+ */
+export function pagefindConfig(config: PagefindConfig): string {
+  const lines = [
+    `site: ${yamlString(resolve(config.siteDir))}`,
+    `output_path: ${yamlString(resolve(config.outputPath))}`,
+    `glob: ${yamlString(config.glob)}`,
+  ]
+  if (config.forceLanguage !== undefined) {
+    lines.push(`force_language: ${yamlString(config.forceLanguage)}`)
+  }
+  lines.push(
+    // The shell is excluded by the glob; this is the belt to that braces's
+    // pair, and it matters when the glob falls back to a wildcard.
+    'exclude_selectors:',
+    '  - "[data-pagefind-ignore]"',
+    '',
+  )
+  return lines.join('\n')
 }
 
 /**

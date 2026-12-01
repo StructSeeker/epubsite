@@ -20,7 +20,7 @@ import { wireDrawer } from './drawer'
 import { loadShellData } from './data'
 import { syncChapter, type ChapterSyncContext } from './chapter'
 import { entryRequestUrl, entryUrl, isStaleEntryResponse, resolveEntry } from './entry'
-import { repairNamespaces } from './namespaces'
+import { wireXhtmlNormalization } from './xhtml'
 import { wirePager } from './pager'
 import { wireShare } from './share'
 import { wireSearch } from './search'
@@ -103,7 +103,10 @@ async function start(): Promise<void> {
   }
 
   // 6. Wired before the first swap, so no chapter is ever shown without its
-  //    styles or its sidebar highlight.
+  //    styles or its sidebar highlight. The response normalisation comes first
+  //    among the htmx hooks because it is the one that decides what the *markup*
+  //    is: everything below reads the DOM it produces (§5.15).
+  wireXhtmlNormalization()
   wireChapterSync(context)
   wireShare(context)
   if (htmx !== null) {
@@ -176,15 +179,12 @@ function wireChapterSync(context: ChapterSyncContext): void {
 
   document.body.addEventListener('htmx:afterSwap', (event) => {
     const detail = (event as CustomEvent<{ target?: Element }>).detail
-    const content =
-      detail.target instanceof Element ? detail.target : document.getElementById('epubsite-content')
-    // First, because it is the only step that changes the tree's identity: a
-    // book that writes `<mml:math>` arrives here as an unknown HTML element
-    // (§5.15), and everything below — and the reader — wants the real one.
-    repairNamespaces(content)
     // While the base still names the chapter this markup came from. htmx's
     // history snapshot re-inserts it later, after the address bar has moved on.
-    absolutizeContent(content, document.baseURI)
+    absolutizeContent(
+      detail.target instanceof Element ? detail.target : document.getElementById('epubsite-content'),
+      document.baseURI,
+    )
     sync()
     focusContent()
   })

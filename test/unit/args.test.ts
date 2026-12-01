@@ -71,6 +71,14 @@ describe('parseCliArgs — options', () => {
     expect('contentStyle' in parseCliArgs(['b.epub']).options).toBe(false)
   })
 
+  it('carries --pagefind-force-language through, and leaves it out when unset', () => {
+    expect(
+      parseCliArgs(['b.epub', '--search', '--pagefind-force-language', 'fr']).options
+        .pagefindForceLanguage,
+    ).toBe('fr')
+    expect('pagefindForceLanguage' in parseCliArgs(['b.epub']).options).toBe(false)
+  })
+
   it('carries the boolean switches through', () => {
     const options = parseCliArgs([
       'b.epub',

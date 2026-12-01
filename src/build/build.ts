@@ -358,6 +358,7 @@ async function runBuild(
       {
         siteDir: outDir,
         explicitPath: options.pagefind,
+        forceLanguage: options.pagefindForceLanguage,
         chapterPaths: model.chapters.map((chapter) => chapter.entryPath),
         cwd: process.cwd(),
       },
