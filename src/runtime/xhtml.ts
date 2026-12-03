@@ -16,6 +16,12 @@
  *      child. In that same chapter every display equation is an `mtable` whose
  *      rows begin with an empty `<mml:mtd />`; parsed as HTML, each row ended up
  *      with one cell instead of two and the derivation stacked vertically.
+ *   3. **The same flag is ignored for *any* unprefixed container element.** A
+ *      book that writes `<code/>` — XML's empty element — hands the HTML parser
+ *      a `<code>` start tag that is never closed, and every following sibling
+ *      becomes its child. *Backend Developer in 30 Days* writes it twice in a row
+ *      mid-chapter, and 35,000 characters of prose ended up inside two nested
+ *      `<code>` elements, i.e. rendered entirely in monospace.
  *
  * Repairing names on the HTML-parsed tree (an earlier attempt) fixes the first
  * and cannot fix the second: the nesting is already wrong, and no amount of
@@ -40,9 +46,9 @@
  *     a third behaviour to reason about, and the books that do not parse are
  *     not well-formed XML in the first place — most are old HTML-in-EPUB, where
  *     nothing was ever namespaced.
- *   - **No work for books that need none.** The prefix scan below runs on every
- *     response; the parse does not. A book with no prefixed markup pays one
- *     regular expression over its own text.
+ *   - **No work for books that need none.** The scan below runs on every
+ *     response; the parse does not. A book with no prefixed markup and no
+ *     self-closed container pays two regular expressions over its own text.
  */
 
 /**
@@ -55,13 +61,67 @@
 const PREFIXED_ELEMENT = /<\/?[A-Za-z][\w.-]*:[A-Za-z]/
 
 /**
+ * HTML's void elements: the ones the parser never gives children, so their
+ * self-closing spelling (`<br/>`, `<img/>`) means the same thing to both parsers.
+ *
+ * Every other name is a container, and for a container the flag is the whole
+ * difference: `<code/>` is an empty element in XML but an unclosed `<code>` in
+ * HTML. `basefont`, `bgsound`, `frame` and `keygen` are obsolete, but the HTML
+ * parser still treats them as void, so they belong on the same list.
+ */
+const VOID_ELEMENTS = new Set([
+  'area',
+  'base',
+  'basefont',
+  'bgsound',
+  'br',
+  'col',
+  'embed',
+  'frame',
+  'hr',
+  'img',
+  'input',
+  'keygen',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+])
+
+/**
+ * A self-closing start tag.
+ *
+ * Scanned over the whole response like `PREFIXED_ELEMENT`, and tolerant of false
+ * positives for the same reason: a hit costs one XML parse, and a document that
+ * does not parse falls back to the response unchanged.
+ */
+const SELF_CLOSING = /<([A-Za-z][\w.:-]*)(?:\s[^<>]*?)?\/>/g
+
+/** Whether an HTML parse would misread this response. */
+function needsXmlParse(response: string): boolean {
+  if (PREFIXED_ELEMENT.test(response)) return true
+
+  for (const match of response.matchAll(SELF_CLOSING)) {
+    const name = match[1]!.toLowerCase()
+    // A prefixed name is never one of HTML's void elements, and a declaration
+    // (`xmlns:svg="…"`) is an attribute rather than a `<`-led tag, so neither can
+    // be mistaken for one here.
+    if (!name.includes(':') && VOID_ELEMENTS.has(name)) continue
+    return true
+  }
+  return false
+}
+
+/**
  * The response htmx should swap, or `undefined` to leave it alone.
  *
  * Returning `undefined` is the common case, and it is not an error: it means the
  * response is already something an HTML parse gets right.
  */
 export function normalizeXhtml(response: string): string | undefined {
-  if (!PREFIXED_ELEMENT.test(response)) return undefined
+  if (!needsXmlParse(response)) return undefined
 
   const parsed = new DOMParser().parseFromString(response, 'application/xhtml+xml')
   // Browsers disagree on how a failed XML parse is reported — a `<parsererror>`

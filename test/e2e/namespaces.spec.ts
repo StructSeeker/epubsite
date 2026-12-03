@@ -33,7 +33,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { build } from '../../src/build/build'
 import { startServer, type RunningServer } from '../../src/serve/server'
-import { sampleEpub } from '../fixtures/zip-writer'
+import { sampleEpub, sampleOpf } from '../fixtures/zip-writer'
 import { writeEpub } from '../fixtures/tmp'
 
 const MATHML = 'http://www.w3.org/1998/Math/MathML'
@@ -92,11 +92,66 @@ const MALFORMED = `<?xml version="1.0" encoding="utf-8"?>
 </body>
 </html>`
 
+/**
+ * The no-prefix shape: self-closed *container* elements.
+ *
+ * XML's `<code/>` is an empty element, but an HTML parse reads it as an unclosed
+ * `<code>` start tag, so every following sibling becomes its child. Two in a row
+ * is the shape *Backend Developer in 30 Days* ships, and it swallowed a third of
+ * the chapter into nested `<code>` — monospace prose, not an obvious parse bug.
+ * There is no prefix anywhere here, so the prefix scan alone never ran the parse.
+ */
+const SELF_CLOSED = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Self-closing</title></head>
+<body>
+  <h1>Self-closing</h1>
+  <p class="code1"><code/></p>
+  <p class="code1"><code/></p>
+  <p id="after">ordinary prose</p>
+</body>
+</html>`
+
+/**
+ * Extends the shared fixture's package document and navigation with a fourth
+ * chapter, rather than widening the shared fixture for every suite: only this
+ * file needs a chapter whose markup has no prefix at all.
+ */
+function withFourthChapter(): { opf: string; nav: string } {
+  const opf = sampleOpf()
+    .replace(
+      '<item id="deep" href="text/deep/ch03.xhtml" media-type="application/xhtml+xml"/>',
+      '<item id="deep" href="text/deep/ch03.xhtml" media-type="application/xhtml+xml"/>\n    <item id="sc" href="text/ch04.xhtml" media-type="application/xhtml+xml"/>',
+    )
+    .replace('<itemref idref="deep"/>', '<itemref idref="deep"/>\n    <itemref idref="sc"/>')
+
+  const nav = `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head>
+<body>
+  <nav epub:type="toc">
+    <ol>
+      <li><a href="text/ch01.xhtml">Chapter 1</a></li>
+      <li><a href="text/ch02.xhtml">Chapter 2</a></li>
+      <li><a href="text/deep/ch03.xhtml">Chapter 3</a></li>
+      <li><a href="text/ch04.xhtml">Chapter 4</a></li>
+    </ol>
+  </nav>
+</body>
+</html>`
+
+  return { opf, nav }
+}
+
 function namespacedBook(): Buffer {
+  const { opf, nav } = withFourthChapter()
   return sampleEpub({
+    'OEBPS/content.opf': opf,
+    'OEBPS/nav.xhtml': nav,
     'OEBPS/text/ch01.xhtml': DECLARED_HERE,
     'OEBPS/text/ch02.xhtml': DECLARED_ABOVE,
     'OEBPS/text/deep/ch03.xhtml': MALFORMED,
+    'OEBPS/text/ch04.xhtml': SELF_CLOSED,
   })
 }
 
@@ -316,6 +371,31 @@ test('going back re-creates the chapter from the snapshot intact', async ({ page
   expect(restored.inNamespace).toBe(true)
   expect(restored.fractionDisplay).toBe('block math')
   expect(restored.cells).toBe(2)
+})
+
+test('a self-closed container stays empty instead of swallowing the chapter', async ({ page }) => {
+  // `<code/>` is an empty element to the XML parser. To the HTML parser it is an
+  // `<code>` start tag with no end, so `#after` would arrive nested inside two
+  // `<code>` elements — monospace, and structurally wrong. No prefix appears in
+  // this chapter, so only the self-closing scan can send it to the XML parse.
+  await openChapter(page, 'OEBPS/text/ch04.xhtml')
+
+  const shape = await page.evaluate(() => {
+    const after = document.querySelector<HTMLElement>('#epubsite-content #after')
+    const codeParagraphs = [
+      ...document.querySelectorAll('#epubsite-content p.code1'),
+    ].map((paragraph) => paragraph.querySelectorAll('code').length)
+    return {
+      leakedIntoCode: after === null ? null : after.closest('code') !== null,
+      boxesPerParagraph: codeParagraphs,
+      afterFont: after === null ? null : getComputedStyle(after).fontFamily,
+    }
+  })
+
+  expect(shape.leakedIntoCode).toBe(false)
+  // One empty `<code>` per paragraph: not nested, and not carrying the prose.
+  expect(shape.boxesPerParagraph).toEqual([1, 1])
+  expect(shape.afterFont).not.toContain('monospace')
 })
 
 test('a chapter that is not well-formed XML still opens', async ({ page }) => {
